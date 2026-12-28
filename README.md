@@ -4,6 +4,14 @@ Leer y estudiar japonés desde fotos. Sacás una foto de una página, Shiori lee
 
 La interfaz está en español, inglés y portugués. Es una PWA: se instala en el iPhone desde Safari (Compartir → «Agregar a inicio») y funciona sin conexión salvo para leer fotos nuevas y traducir.
 
+**App:** https://shiori-pi-one.vercel.app
+
+### Instalar en el iPhone
+
+1. Abrí la dirección en **Safari** (no en Chrome).
+2. Tocá **Compartir** → **Agregar a inicio** → **Agregar**.
+3. Abrí Shiori desde el ícono y cargá el código de acceso en **Ajustes → Conexión**. La app instalada guarda sus datos aparte de Safari, así que el código se carga dentro de la app.
+
 ## Cómo funciona
 
 | Parte | Dónde corre | Qué usa |
