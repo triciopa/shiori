@@ -1,0 +1,14 @@
+node_modules
+dist
+dev-dist
+public/dict
+public/kuromoji
+src/generated
+test-results
+playwright-report
+.vercel
+.env
+.env.*
+*.log
+.DS_Store
+scripts/.icons-tmp

@@ -1,0 +1,45 @@
+{
+  "name": "shiori",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Shiori: leer y estudiar japonés desde fotos (OCR, diccionario, furigana y repaso espaciado)",
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/build-dict.mjs && node scripts/copy-kuromoji.mjs",
+    "dev": "npm run data && vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "npm run data && npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@patdx/kuromoji": "1.0.4",
+    "dexie": "4.4.7",
+    "dexie-react-hooks": "4.4.0",
+    "i18next": "27.2.17",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.5",
+    "react-router-dom": "7.18.8",
+    "ts-fsrs": "5.4.2"
+  },
+  "devDependencies": {
+    "@langle/ja": "2026.1225.0",
+    "@langle/ja-en": "2026.1223.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "fake-indexeddb": "6.2.9",
+    "kanjidic2-json": "0.1.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-pwa": "2.0.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
