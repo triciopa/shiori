@@ -9,7 +9,7 @@ import { ApiError } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import { normalizeText, remapRanges } from '../lib/text';
 import { countPhoto, photosLeftToday } from '../lib/usage';
-import { onTokenizerProgress, tokenize } from '../nlp/client';
+import { onTokenizerProgress, tokenize, warmupTokenizer } from '../nlp/client';
 import { analyzeVision, type OcrAnalysis } from '../ocr/analyze';
 import { recognize } from '../ocr/client';
 import { prepareImage, type PreparedImage } from '../ocr/image';
@@ -44,6 +44,10 @@ export default function Capture() {
   const photoUrl = useMemo(() => (photo ? URL.createObjectURL(photo.blob) : undefined), [photo]);
   useEffect(() => () => (photoUrl ? URL.revokeObjectURL(photoUrl) : undefined), [photoUrl]);
   useEffect(() => onTokenizerProgress(setTokProgress), []);
+  // The tokenizer's dictionary (about 18 MB, downloaded once) loads while the user takes the photo.
+  useEffect(() => {
+    warmupTokenizer().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (materialId !== undefined || materials === undefined) return;
