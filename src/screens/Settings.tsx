@@ -159,6 +159,20 @@ export default function Settings() {
               />
             </label>
           </div>
+          <div className="toggle-row">
+            <div className="grow">
+              <div>{t('settings.kanjiWriting')}</div>
+              <div className="small muted">{t('settings.kanjiWritingHint')}</div>
+            </div>
+            <Switch checked={s.kanjiWriting} onChange={(v) => updateSettings({ kanjiWriting: v })} label={t('settings.kanjiWriting')} />
+          </div>
+          <div className="toggle-row">
+            <div className="grow">
+              <div>{t('settings.composeCards')}</div>
+              <div className="small muted">{t('settings.composeCardsHint')}</div>
+            </div>
+            <Switch checked={s.composeCards} onChange={(v) => updateSettings({ composeCards: v })} label={t('settings.composeCards')} />
+          </div>
         </div>
 
         <div className="section-title">{t('settings.connection')}</div>

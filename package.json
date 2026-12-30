@@ -1,7 +1,7 @@
 {
   "name": "shiori",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shiori: leer y estudiar japonés desde fotos (OCR, diccionario, furigana y repaso espaciado)",
   "type": "module",
   "scripts": {
@@ -25,6 +25,7 @@
     "ts-fsrs": "5.4.2"
   },
   "devDependencies": {
+    "@johnmorrisdotca/bushu": "1.5.2",
     "@langle/ja": "2026.1225.0",
     "@langle/ja-en": "2026.1223.1",
     "@playwright/test": "1.66.1",
@@ -34,6 +35,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "fake-indexeddb": "6.2.9",
     "kanjidic2-json": "0.1.0",
+    "kyujitai": "1.3.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vite-plugin-pwa": "2.0.0",

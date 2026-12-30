@@ -15,6 +15,10 @@ export interface Settings {
   retention: number;
   newPerDay: number;
   maxReviews: number;
+  /** studying a kanji also adds a card to write it from memory */
+  kanjiWriting: boolean;
+  /** a word that reaches the review stage gets a card to pick its kanji */
+  composeCards: boolean;
   accessCode: string;
 }
 
@@ -37,6 +41,8 @@ export const DEFAULTS: Settings = {
   retention: 0.9,
   newPerDay: 10,
   maxReviews: 150,
+  kanjiWriting: true,
+  composeCards: true,
   accessCode: '',
 };
 

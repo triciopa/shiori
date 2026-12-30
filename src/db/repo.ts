@@ -1,8 +1,20 @@
+import { hasKanji } from '../lib/kana';
 import { remapRanges } from '../lib/text';
 import type { DisplayWord } from '../nlp/tokenize';
 import type { Ruby } from '../ocr/analyze';
 import { gradeCard, newCard, State, type Grade } from '../srs/scheduler';
-import { db, type Highlight, type HighlightColor, type Material, type Page, type SrsCard, type Word, type WordStatus } from './db';
+import {
+  db,
+  type CardKind,
+  type Highlight,
+  type HighlightColor,
+  type KanjiStatus,
+  type Material,
+  type Page,
+  type SrsCard,
+  type Word,
+  type WordStatus,
+} from './db';
 
 export const MATERIAL_COLORS = ['#C2412D', '#2D4A6B', '#B7832A', '#5E7D4F', '#7A4E7E', '#1F1B16'];
 
@@ -160,7 +172,11 @@ async function upsertWord(w: WordInput, status: WordStatus): Promise<number> {
 export async function addWordToReview(w: WordInput): Promise<number> {
   return db.transaction('rw', [db.words, db.cards], async () => {
     const wordId = await upsertWord(w, 'learning');
-    const card = await db.cards.where('wordId').equals(wordId).first();
+    const card = await db.cards
+      .where('wordId')
+      .equals(wordId)
+      .filter((c) => c.kind === 'word')
+      .first();
     if (card) {
       await db.cards.update(card.id!, { suspended: false, back: w.gloss || card.back });
       return card.id!;
@@ -224,12 +240,104 @@ export async function addPhraseCard(input: { text: string; translation: string; 
   });
 }
 
+/** Deletes a card with its history. Deleting a word card forgets the word (and its composition card). */
 export async function deleteCard(cardId: number): Promise<void> {
-  await db.transaction('rw', [db.cards, db.reviews, db.words], async () => {
-    const card = await db.cards.get(cardId);
+  const card = await db.cards.get(cardId);
+  if (card?.kind === 'word' && card.wordId) return forgetWord(card.wordId);
+  await db.transaction('rw', [db.cards, db.reviews], async () => {
     await db.reviews.where('cardId').equals(cardId).delete();
     await db.cards.delete(cardId);
-    if (card?.wordId) await db.words.delete(card.wordId);
+  });
+}
+
+/** Adds a composition card: from the reading and meaning, pick the kanji of the word. */
+export async function addComposeCard(wordId: number, due = new Date()): Promise<number | null> {
+  return db.transaction('rw', [db.words, db.cards], async () => {
+    const word = await db.words.get(wordId);
+    if (!word || !hasKanji(word.lemma)) return null;
+    const existing = await db.cards
+      .where('wordId')
+      .equals(wordId)
+      .filter((c) => c.kind === 'compose')
+      .first();
+    if (existing) return existing.id!;
+    const fsrs = newCard(due);
+    return db.cards.add({
+      kind: 'compose',
+      wordId,
+      front: word.lemma,
+      reading: word.reading,
+      back: word.gloss,
+      due: fsrs.due,
+      fsrs,
+      suspended: word.status === 'known',
+      createdAt: Date.now(),
+    });
+  });
+}
+
+// Kanji
+
+const KANJI_KINDS: CardKind[] = ['kanji', 'kanji-write'];
+
+export async function kanjiCardsOf(ch: string): Promise<SrsCard[]> {
+  return db.cards
+    .where('kind')
+    .anyOf(KANJI_KINDS)
+    .filter((c) => c.front === ch)
+    .toArray();
+}
+
+async function upsertKanji(ch: string, status: KanjiStatus): Promise<void> {
+  const now = Date.now();
+  const existing = await db.kanji.get(ch);
+  if (existing) await db.kanji.update(ch, { status, updatedAt: now });
+  else await db.kanji.add({ char: ch, status, createdAt: now, updatedAt: now });
+}
+
+/**
+ * Starts studying a kanji: a card for its meaning and readings and, with `writing`, a card
+ * to write it from memory, due a day later so the two do not meet in one session.
+ */
+export async function addKanjiToReview(ch: string, opts: { meaning: string; writing: boolean }, now = new Date()): Promise<void> {
+  await db.transaction('rw', [db.kanji, db.cards], async () => {
+    await upsertKanji(ch, 'learning');
+    const cards = await kanjiCardsOf(ch);
+    const kinds: CardKind[] = opts.writing ? ['kanji', 'kanji-write'] : ['kanji'];
+    for (const kind of kinds) {
+      const card = cards.find((c) => c.kind === kind);
+      if (card) {
+        await db.cards.update(card.id!, { suspended: false });
+        continue;
+      }
+      const fsrs = newCard(kind === 'kanji-write' ? new Date(+now + 86_400_000) : now);
+      await db.cards.add({ kind, front: ch, back: opts.meaning, due: fsrs.due, fsrs, createdAt: Date.now() });
+    }
+  });
+}
+
+/** The kanji is known: its cards stop coming up. */
+export async function markKanjiKnown(ch: string): Promise<void> {
+  await db.transaction('rw', [db.kanji, db.cards], async () => {
+    await upsertKanji(ch, 'known');
+    for (const c of await kanjiCardsOf(ch)) await db.cards.update(c.id!, { suspended: true });
+  });
+}
+
+export async function setKanjiStatus(ch: string, status: KanjiStatus): Promise<void> {
+  await db.transaction('rw', [db.kanji, db.cards], async () => {
+    await upsertKanji(ch, status);
+    for (const c of await kanjiCardsOf(ch)) await db.cards.update(c.id!, { suspended: status === 'known' });
+  });
+}
+
+/** Removes a kanji from study: its status, cards and their history. */
+export async function forgetKanji(ch: string): Promise<void> {
+  await db.transaction('rw', [db.kanji, db.cards, db.reviews], async () => {
+    const ids = (await kanjiCardsOf(ch)).map((c) => c.id!);
+    await db.reviews.where('cardId').anyOf(ids).delete();
+    await db.cards.bulkDelete(ids);
+    await db.kanji.delete(ch);
   });
 }
 
@@ -272,8 +380,19 @@ export async function reviewQueue(now: Date, limits: ReviewLimits): Promise<Revi
   return { cards, newCount: fresh.length, dueCount: Math.min(due.length, limits.maxReviews) };
 }
 
-export async function gradeAndLog(cardId: number, grade: Grade, now: Date, retention: number): Promise<SrsCard | undefined> {
-  return db.transaction('rw', [db.cards, db.reviews], async () => {
+export interface GradeOptions {
+  /** when a word card first reaches the review stage, add its composition card (due the next day) */
+  composeOnGraduate?: boolean;
+}
+
+export async function gradeAndLog(
+  cardId: number,
+  grade: Grade,
+  now: Date,
+  retention: number,
+  opts: GradeOptions = {},
+): Promise<SrsCard | undefined> {
+  const graded = await db.transaction('rw', [db.cards, db.reviews], async () => {
     const card = await db.cards.get(cardId);
     if (!card) return undefined;
     const { card: next, log } = gradeCard(card.fsrs, grade, now, retention);
@@ -286,8 +405,14 @@ export async function gradeAndLog(cardId: number, grade: Grade, now: Date, reten
       reviewedAt: now,
       scheduledDays: next.scheduled_days,
     });
-    return { ...card, fsrs: next, due: next.due };
+    return { before: card.fsrs.state, card: { ...card, fsrs: next, due: next.due } };
   });
+  if (!graded) return undefined;
+  const { before, card } = graded;
+  if (opts.composeOnGraduate && card.kind === 'word' && card.wordId && before !== State.Review && card.fsrs.state === State.Review) {
+    await addComposeCard(card.wordId, new Date(+now + 86_400_000));
+  }
+  return card;
 }
 
 // Highlights

@@ -53,11 +53,27 @@ export interface Word {
   updatedAt: number;
 }
 
+export type CardKind = 'word' | 'phrase' | 'kanji' | 'kanji-write' | 'compose';
+
+export type KanjiStatus = 'learning' | 'known';
+
+/** A kanji the user studies (cards) or already knows. */
+export interface KanjiRow {
+  char: string;
+  status: KanjiStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface SrsCard {
   id?: number;
-  kind: 'word' | 'phrase';
+  /**
+   * word: word → meaning · phrase: sentence → translation · kanji: kanji → meaning and readings ·
+   * kanji-write: meaning and readings → write the kanji · compose: reading and meaning → pick the word's kanji
+   */
+  kind: CardKind;
   wordId?: number;
-  /** word or sentence */
+  /** word, sentence or kanji */
   front: string;
   reading?: string;
   /** meanings or translation */
@@ -109,6 +125,7 @@ export class ShioriDB extends Dexie {
   reviews!: Table<ReviewLogRow, number>;
   highlights!: Table<Highlight, number>;
   translations!: Table<TranslationRow, string>;
+  kanji!: Table<KanjiRow, string>;
 
   constructor(name = 'shiori') {
     super(name);
@@ -122,6 +139,7 @@ export class ShioriDB extends Dexie {
       highlights: '++id, pageId',
       translations: 'key',
     });
+    this.version(2).stores({ kanji: '&char, status, updatedAt' });
   }
 }
 

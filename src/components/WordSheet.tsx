@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import type { HighlightColor, Page, WordStatus } from '../db/db';
 import { addHighlight, addPhraseCard, addWordToReview, markWordKnown, removeHighlightsIn, type WordInput } from '../db/repo';
 import { lookupAt, lookupKanji, type DictEntry, type KanjiInfo, type LookupCandidate } from '../dict/lookup';
@@ -310,6 +311,9 @@ export default function WordSheet({ page, index, statusOf, onClose, onSelect }: 
                   {kanji.grade >= 9 && ` · ${t('word.jinmeiyo')}`}
                   {kanji.jlpt > 0 && ` · ${t('word.jlpt', { n: kanji.jlpt })}`}
                 </div>
+                <Link className="btn small" to={`/k/${encodeURIComponent(kanji.ch)}`} style={{ marginTop: 8 }} onClick={onClose}>
+                  {t('word.openKanji', { k: kanji.ch })} ›
+                </Link>
               </div>
             )}
           </div>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { KanjiBreakdown } from '../components/KanjiParts';
+import { ComposeFace, KanjiFace, WriteFace } from '../components/ReviewKanji';
 import { Empty, Icon, Spinner, TopBar } from '../components/ui';
 import { speak } from '../components/WordSheet';
 import { db, type SrsCard } from '../db/db';
@@ -37,6 +39,8 @@ export default function Review() {
   const [queue, setQueue] = useState<SrsCard[] | null>(null);
   const [counts, setCounts] = useState({ fresh: 0, due: 0 });
   const [revealed, setRevealed] = useState(false);
+  /** grade suggested by a writing or composition exercise */
+  const [suggested, setSuggested] = useState<Grade | null>(null);
   const [done, setDone] = useState(0);
   const [nextDue, setNextDue] = useState<Date | null>(null);
 
@@ -60,14 +64,15 @@ export default function Review() {
   const grade = useCallback(
     async (g: Grade) => {
       if (!card) return;
-      await gradeAndLog(card.id!, g, new Date(), settings.retention);
+      await gradeAndLog(card.id!, g, new Date(), settings.retention, { composeOnGraduate: settings.composeCards });
       setRevealed(false);
+      setSuggested(null);
       setDone((n) => n + 1);
       const rest = (queue ?? []).slice(1);
       if (rest.length) setQueue(rest);
       else await load();
     },
-    [card, queue, settings.retention, load],
+    [card, queue, settings.retention, settings.composeCards, load],
   );
 
   useEffect(() => {
@@ -85,6 +90,11 @@ export default function Review() {
   }, [card, revealed, grade]);
 
   const preview = card ? previewDue(card.fsrs, new Date(), settings.retention) : null;
+  const finish = (g: Grade) => {
+    setSuggested(g);
+    setRevealed(true);
+  };
+  const exercise = card?.kind === 'kanji-write' || card?.kind === 'compose';
 
   return (
     <>
@@ -111,20 +121,24 @@ export default function Review() {
               <span>{t('review.counts', { fresh: counts.fresh, due: counts.due })}</span>
               <span>{t('review.left', { count: queue!.length })}</span>
             </div>
-            <div className="card review-card">
-              {card.kind === 'word' ? (
+            <div className={`card review-card kind-${card.kind}`}>
+              {card.kind === 'kanji' && <KanjiFace card={card} revealed={revealed} />}
+              {card.kind === 'kanji-write' && <WriteFace card={card} revealed={revealed} onFinish={finish} />}
+              {card.kind === 'compose' && <ComposeFace card={card} revealed={revealed} onFinish={finish} />}
+              {card.kind === 'word' && (
                 <>
                   <div className="front" lang="ja">
                     {card.front}
                   </div>
                   <Context card={card} />
                 </>
-              ) : (
+              )}
+              {card.kind === 'phrase' && (
                 <div className="front phrase" lang="ja">
                   {card.front}
                 </div>
               )}
-              {revealed && (
+              {revealed && (card.kind === 'word' || card.kind === 'phrase') && (
                 <div className="stack" style={{ gap: 6 }}>
                   {card.kind === 'word' && card.reading && (
                     <div className="row" style={{ justifyContent: 'center' }}>
@@ -138,6 +152,7 @@ export default function Review() {
                   )}
                   <div style={{ fontSize: 17 }}>{card.back || '—'}</div>
                   {card.kind === 'word' && card.contextTranslation && <div className="small muted">{card.contextTranslation}</div>}
+                  {card.kind === 'word' && <KanjiBreakdown word={card.front} />}
                   {card.kind === 'phrase' && (
                     <button className="btn small ghost" onClick={() => speak(card.front)}>
                       <Icon name="speaker" size={18} /> {t('word.listen')}
@@ -147,13 +162,13 @@ export default function Review() {
               )}
             </div>
             {!revealed ? (
-              <button className="btn dark block big" onClick={() => setRevealed(true)}>
-                {t('review.show')}
+              <button className={`btn block big ${exercise ? 'ghost' : 'dark'}`} onClick={() => (exercise ? finish(Rating.Again) : setRevealed(true))}>
+                {card.kind === 'kanji-write' ? t('review.dontRemember') : t('review.show')}
               </button>
             ) : (
               <div className="grades">
                 {GRADES.map((g) => (
-                  <button key={g} className={GRADE_KEYS[g]} onClick={() => grade(g)}>
+                  <button key={g} className={`${GRADE_KEYS[g]} ${suggested === g ? 'suggested' : ''}`} onClick={() => grade(g)}>
                     {t(`review.${GRADE_KEYS[g]}`)}
                     {preview && <small>{formatInterval(new Date(), preview[g], i18n.language)}</small>}
                   </button>

@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/db/backup';
 import { db } from '../src/db/db';
 import {
+  addComposeCard,
   addHighlight,
+  addKanjiToReview,
+  forgetKanji,
+  kanjiCardsOf,
+  markKanjiKnown,
+  setKanjiStatus,
   addPage,
   addPhraseCard,
   addWordToReview,
@@ -220,6 +226,84 @@ describe('words and reviews', () => {
   });
 });
 
+describe('kanji study', () => {
+  it('adds a meaning card now and a writing card for tomorrow', async () => {
+    const now = new Date();
+    await addKanjiToReview('語', { meaning: 'word; language', writing: true }, now);
+    const cards = await kanjiCardsOf('語');
+    expect(cards.map((c) => c.kind).sort()).toEqual(['kanji', 'kanji-write']);
+    const write = cards.find((c) => c.kind === 'kanji-write')!;
+    expect(+write.due - +now).toBeGreaterThanOrEqual(86_400_000 - 1000);
+    expect((await db.kanji.get('語'))!.status).toBe('learning');
+    let q = await reviewQueue(new Date(), { newPerDay: 10, maxReviews: 100 });
+    expect(q.cards.map((c) => c.kind)).toEqual(['kanji']);
+    q = await reviewQueue(new Date(Date.now() + 2 * 86_400_000), { newPerDay: 10, maxReviews: 100 });
+    expect(q.cards.map((c) => c.kind).sort()).toEqual(['kanji', 'kanji-write']);
+    // adding again does not duplicate
+    await addKanjiToReview('語', { meaning: 'word', writing: true });
+    expect(await kanjiCardsOf('語')).toHaveLength(2);
+  });
+
+  it('can skip the writing card, mark the kanji known and forget it', async () => {
+    await addKanjiToReview('水', { meaning: 'water', writing: false });
+    expect((await kanjiCardsOf('水')).map((c) => c.kind)).toEqual(['kanji']);
+    await markKanjiKnown('水');
+    expect((await db.kanji.get('水'))!.status).toBe('known');
+    expect((await kanjiCardsOf('水')).every((c) => c.suspended)).toBe(true);
+    await setKanjiStatus('水', 'learning');
+    expect((await kanjiCardsOf('水')).every((c) => !c.suspended)).toBe(true);
+    const id = (await kanjiCardsOf('水'))[0].id!;
+    await gradeAndLog(id, Rating.Good, new Date(), 0.9);
+    await forgetKanji('水');
+    expect(await db.kanji.get('水')).toBeUndefined();
+    expect(await kanjiCardsOf('水')).toEqual([]);
+    expect(await db.reviews.count()).toBe(0);
+    // a known kanji that was never studied has no cards
+    await markKanjiKnown('木');
+    expect(await kanjiCardsOf('木')).toEqual([]);
+  });
+
+  it('adds a composition card when a word reaches the review stage', async () => {
+    const cardId = await addWordToReview({ ...word, lemma: '乗車', reading: 'じょうしゃ' });
+    let now = new Date();
+    for (let i = 0; i < 6; i++) {
+      const card = await gradeAndLog(cardId, Rating.Good, now, 0.9, { composeOnGraduate: true });
+      now = new Date(+card!.due + 1000);
+      if (card!.fsrs.state === State.Review) break;
+    }
+    const compose = await db.cards.where('kind').equals('compose').toArray();
+    expect(compose).toHaveLength(1);
+    expect(compose[0]).toMatchObject({ front: '乗車', reading: 'じょうしゃ', wordId: (await db.cards.get(cardId))!.wordId });
+    // only once
+    await gradeAndLog(cardId, Rating.Good, now, 0.9, { composeOnGraduate: true });
+    expect(await db.cards.where('kind').equals('compose').count()).toBe(1);
+    // deleting the composition card keeps the word; forgetting the word removes both
+    await deleteCard(compose[0].id!);
+    expect(await db.words.count()).toBe(1);
+    expect(await db.cards.get(cardId)).toBeDefined();
+    const again = await addComposeCard((await db.cards.get(cardId))!.wordId!);
+    expect(again).not.toBeNull();
+    await forgetWord((await db.cards.get(cardId))!.wordId!);
+    expect(await db.cards.count()).toBe(0);
+  });
+
+  it('gives kana-only words no composition card', async () => {
+    const cardId = await addWordToReview({ ...word, lemma: 'すごい', reading: 'すごい' });
+    expect(await addComposeCard((await db.cards.get(cardId))!.wordId!)).toBeNull();
+  });
+
+  it('suspends the composition card with its word', async () => {
+    const cardId = await addWordToReview({ ...word, lemma: '乗車', reading: 'じょうしゃ' });
+    const wordId = (await db.cards.get(cardId))!.wordId!;
+    await addComposeCard(wordId);
+    await markWordKnown({ ...word, lemma: '乗車', reading: 'じょうしゃ' });
+    expect((await db.cards.toArray()).every((c) => c.suspended)).toBe(true);
+    // re-adding the word brings back its word card
+    await addWordToReview({ ...word, lemma: '乗車', reading: 'じょうしゃ' });
+    expect((await db.cards.get(cardId))!.suspended).toBe(false);
+  });
+});
+
 describe('backup', () => {
   it('round-trips everything, dates included', async () => {
     const m = await createMaterial('Libro');
@@ -236,7 +320,7 @@ describe('backup', () => {
 
     await Promise.all(db.tables.map((t) => t.clear()));
     const summary = await importBackup(withPhotos);
-    expect(summary).toEqual({ materials: 1, pages: 1, words: 1, cards: 2, photos: 1 });
+    expect(summary).toEqual({ materials: 1, pages: 1, words: 1, cards: 2, photos: 1, kanji: 0 });
     const card = (await db.cards.get(c))!;
     expect(card.due).toBeInstanceOf(Date);
     expect(card.fsrs.due).toBeInstanceOf(Date);
@@ -249,6 +333,21 @@ describe('backup', () => {
     // the imported cards are usable by the scheduler
     const q = await reviewQueue(new Date(Date.now() + 365 * 86400_000), { newPerDay: 10, maxReviews: 100 });
     expect(q.cards.map((x) => x.id)).toContain(c);
+  });
+
+  it('keeps kanji study and reads version 1 files', async () => {
+    await addKanjiToReview('語', { meaning: 'word', writing: true });
+    const text = await (await exportBackup(false)).text();
+    expect(JSON.parse(text).version).toBe(2);
+    await Promise.all(db.tables.map((t) => t.clear()));
+    expect((await importBackup(text)).kanji).toBe(1);
+    expect((await db.kanji.get('語'))!.status).toBe('learning');
+    expect(await kanjiCardsOf('語')).toHaveLength(2);
+    const v1 = JSON.parse(text);
+    v1.version = 1;
+    delete v1.kanji;
+    expect((await importBackup(JSON.stringify(v1))).kanji).toBe(0);
+    expect(await db.kanji.count()).toBe(0);
   });
 
   it('rejects files that are not backups', async () => {

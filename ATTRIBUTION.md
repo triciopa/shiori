@@ -8,7 +8,12 @@ Shiori ships data and libraries made by others. The dictionary files generated i
 - **@langle/ja** and **@langle/ja-en** ([Langle](https://github.com/stkhat/langle)): a selection of JMdict entries with frequency ranks and English meanings. Their own sources: JMdict (EDRDG), English Wiktionary via [kaikki.org](https://kaikki.org/), [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018), the [Leipzig Corpora Collection](https://wortschatz.uni-leipzig.de/) and [Tatoeba](https://tatoeba.org/). License: CC BY-SA 4.0.
 - **kanjidic2-json**: KANJIDIC2 converted to JSON. The data is EDRDG's (CC BY-SA 4.0).
 
-Changes made by Shiori: entries were reformatted, sense lists shortened to eight senses and the data split into files by hash.
+- **JLPT levels N5–N1**: [Jonathan Waller's JLPT Resources](https://www.tanos.co.uk/jlpt/) (CC BY), as included in kanjidic2-json.
+- **KanjiVG** by Ulrich Apel ([kanjivg.tagaini.net](https://kanjivg.tagaini.net)), CC BY-SA 3.0: stroke paths, stroke order and component trees. `data/kanjivg.json.gz` and the stroke files built from it are an adaptation under the same license.
+- **Japanese radical names** from [Kanji alive](https://github.com/kanjialive/kanji-data-media) by Harumi Hibino Lory and Arno Bosse (CC BY 4.0), through [@johnmorrisdotca/bushu](https://www.npmjs.com/package/@johnmorrisdotca/bushu).
+- **Old and new kanji forms** from [kyujitai](https://github.com/hakatashi/kyujitai.js) (MIT).
+
+Changes made by Shiori: entries were reformatted, sense lists shortened to eight senses, KanjiVG reduced to paths, stroke-number positions and named components, and the data split into files by hash.
 
 ## Morphological analysis
 

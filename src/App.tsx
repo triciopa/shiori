@@ -6,6 +6,7 @@ import { useDueCount } from './lib/hooks';
 import { useSettings } from './lib/settings';
 import About from './screens/About';
 import Capture from './screens/Capture';
+import Kanji from './screens/Kanji';
 import Library from './screens/Library';
 import MaterialScreen from './screens/Material';
 import Reader from './screens/Reader';
@@ -69,6 +70,7 @@ export default function App() {
             <Route path="/capture" element={<Capture />} />
             <Route path="/review" element={<Review />} />
             <Route path="/vocab" element={<Vocabulary />} />
+            <Route path="/k/:ch" element={<Kanji />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/about" element={<About />} />
             <Route path="*" element={<Library />} />

@@ -2,6 +2,8 @@
 
 Leer y estudiar japonés desde fotos. Sacás una foto de una página, Shiori lee el texto (Cloud Vision), separa la furigana impresa, y te deja leer la página con furigana, tocar cada palabra para ver su significado, resaltar, traducir oraciones y mandar palabras y frases a un repaso espaciado (FSRS).
 
+Cada kanji tiene su página: orden de trazos animado, lecturas on y kun, radical con su nombre japonés, componentes (cuál da el sonido), nivel JLPT N5–N1, lista oficial (jōyō por grado, jinmeiyō o fuera de las listas), frecuencia, forma antigua y palabras comunes que lo usan. Se practica la escritura con el dedo, calcando o de memoria, y cada trazo se corrige en su lugar, dirección y orden. En el repaso hay tarjetas de kanji (significado y lecturas), de escritura de memoria y de composición (elegir los kanji de una palabra que ya conocés).
+
 La interfaz está en español, inglés y portugués. Es una PWA: se instala en el iPhone desde Safari (Compartir → «Agregar a inicio») y funciona sin conexión salvo para leer fotos nuevas y traducir.
 
 **App:** https://shiori-pi-one.vercel.app
@@ -21,7 +23,9 @@ La interfaz está en español, inglés y portugués. Es una PWA: se instala en e
 | OCR | `/api/ocr` (Vercel Function) | Cloud Vision `DOCUMENT_TEXT_DETECTION` |
 | Furigana impresa y orden | navegador | `src/ocr/analyze.ts`: tamaño y posición de cada símbolo |
 | Palabras y lecturas | navegador (Web Worker) | kuromoji.js + IPADIC |
-| Diccionario | archivos estáticos | subconjunto de JMdict (Langle) y KANJIDIC2, partidos en 576 archivos JSON |
+| Diccionario | archivos estáticos | subconjunto de JMdict (Langle) y KANJIDIC2, partidos en archivos JSON |
+| Trazos y componentes | archivos estáticos | KanjiVG (`data/kanjivg.json.gz`, generado con `scripts/extract-kanjivg.mjs`) |
+| Corrección de trazos | navegador | `src/kanji/match.ts`: posición, dirección, largo y orden de cada trazo |
 | Traducción | `/api/translate` (Vercel Function) | Cloud Translation v2 (Basic) |
 | Repaso | navegador | ts-fsrs |
 
@@ -66,6 +70,8 @@ scripts/          generación del diccionario y de los íconos
 src/ocr/          preparación de la foto y análisis de la respuesta de Vision
 src/nlp/          kuromoji en un worker, palabras para mostrar, furigana impresa
 src/dict/         búsqueda en el diccionario partido
+src/kanji/        datos de kanji, trazos, corrección de escritura, búsqueda y ejercicio de composición
+data/             KanjiVG reducido (trazos y componentes), se sube al repo
 src/db/           IndexedDB, operaciones y copia de seguridad
 src/srs/          planificador FSRS
 src/screens/      pantallas

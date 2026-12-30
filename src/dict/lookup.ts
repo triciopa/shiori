@@ -26,12 +26,24 @@ export interface DictEntry {
 export interface KanjiInfo {
   ch: string;
   strokes: number;
+  /** KANJIDIC2 grade: 1–6 school grades, 8 rest of jōyō, 9–10 jinmeiyō, 0 neither */
   grade: number;
+  /** JLPT level N5–N1 as 5–1, 0 when not listed */
   jlpt: number;
+  /** rank among the 2,500 most used kanji in newspapers, 0 when not ranked */
   freq: number;
   on: string[];
   kun: string[];
   meanings: { en: string[]; es: string[]; pt: string[] };
+  /** classical (Kangxi) radical number */
+  radical: number;
+  /** readings used in names */
+  nanori: string[];
+  /** old forms (kyūjitai) of this kanji */
+  oldForms: string[];
+  /** new forms (shinjitai) when this kanji is an old form */
+  newForms: string[];
+  variants: string[];
 }
 
 export interface LookupCandidate {
@@ -42,7 +54,22 @@ export interface LookupCandidate {
 }
 
 type RawEntry = [string[], string[], string[], [string, string][], number, number];
-type RawKanji = [number, number, number, number, string[], string[], string[], string[], string[]];
+type RawKanji = [
+  number,
+  number,
+  number,
+  number,
+  string[],
+  string[],
+  string[],
+  string[],
+  string[],
+  number?,
+  string[]?,
+  string[]?,
+  string[]?,
+  string[]?,
+];
 type Shard = Record<string, unknown>;
 type Fetcher = (url: string) => Promise<Shard>;
 
@@ -63,8 +90,9 @@ export function setDictFetcher(f: Fetcher | null): void {
   cache.clear();
 }
 
-function shard(kind: 'i' | 'e' | 'k', n: number): Promise<Shard> {
-  const url = `${BASE}/${kind}/${n}.json`;
+/** A dictionary file by its path under the dictionary version, cached. */
+export function dictFile(file: string): Promise<Shard> {
+  const url = `${BASE}/${file}`;
   let p = cache.get(url);
   if (!p) {
     p = fetcher(url);
@@ -72,6 +100,10 @@ function shard(kind: 'i' | 'e' | 'k', n: number): Promise<Shard> {
     p.catch(() => cache.delete(url));
   }
   return p;
+}
+
+export function shard(kind: 'i' | 'e' | 'k' | 's' | 'x', n: number): Promise<Shard> {
+  return dictFile(`${kind}/${n}.json`);
 }
 
 const unique = <T,>(xs: T[]) => [...new Set(xs)];
@@ -162,8 +194,8 @@ export async function lookupKanji(ch: string): Promise<KanjiInfo | null> {
   if (cp === undefined) return null;
   const raw = (await shard('k', cp % meta.nKanji))[ch] as RawKanji | undefined;
   if (!raw) return null;
-  const [strokes, grade, jlpt, freq, on, kun, en, es, pt] = raw;
-  return { ch, strokes, grade, jlpt, freq, on, kun, meanings: { en, es, pt } };
+  const [strokes, grade, jlpt, freq, on, kun, en, es, pt, radical = 0, nanori = [], oldForms = [], newForms = [], variants = []] = raw;
+  return { ch, strokes, grade, jlpt, freq, on, kun, meanings: { en, es, pt }, radical, nanori, oldForms, newForms, variants };
 }
 
 export const DICT_META = meta;

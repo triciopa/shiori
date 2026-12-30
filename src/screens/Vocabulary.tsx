@@ -2,12 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import KanjiBrowser from '../components/KanjiBrowser';
+import { KanjiBreakdown } from '../components/KanjiParts';
 import { ConfirmSheet, Empty, Segmented, Sheet, TopBar, useToast } from '../components/ui';
 import { speak } from '../components/WordSheet';
 import { db, type SrsCard, type Word } from '../db/db';
 import { addWordToReview, deleteCard, forgetWord, setWordStatus } from '../db/repo';
 
-type Tab = 'words' | 'phrases';
+type Tab = 'words' | 'phrases' | 'kanji';
 type Filter = 'all' | 'learning' | 'known';
 
 export default function Vocabulary() {
@@ -21,6 +23,7 @@ export default function Vocabulary() {
   const [confirm, setConfirm] = useState<'word' | 'phrase' | null>(null);
   const words = useLiveQuery(() => db.words.orderBy('updatedAt').reverse().toArray(), []);
   const phrases = useLiveQuery(() => db.cards.where('kind').equals('phrase').reverse().sortBy('createdAt'), []);
+  const kanjiCount = useLiveQuery(() => db.kanji.count(), []);
 
   const q = query.trim().toLowerCase();
   const shownWords = useMemo(
@@ -45,9 +48,17 @@ export default function Vocabulary() {
           options={[
             { value: 'words', label: t('vocab.words', { count: words?.length ?? 0 }) },
             { value: 'phrases', label: t('vocab.phrases', { count: phrases?.length ?? 0 }) },
+            { value: 'kanji', label: t('vocab.kanji', { count: kanjiCount ?? 0 }) },
           ]}
         />
-        <input className="input" type="search" placeholder={t('vocab.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input
+          className="input"
+          type="search"
+          placeholder={tab === 'kanji' ? t('vocab.kanjiSearch') : t('vocab.search')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {tab === 'kanji' && <KanjiBrowser query={query} />}
         {tab === 'words' && (
           <>
             <div className="chips">
@@ -123,6 +134,7 @@ export default function Vocabulary() {
             </div>
             <div>{word.gloss || '—'}</div>
             {word.sentence && <div className="sentence-box">{word.sentence}</div>}
+            <KanjiBreakdown word={word.lemma} onOpen={() => setWord(null)} />
             <div className="row wrap">
               {word.status === 'learning' ? (
                 <button

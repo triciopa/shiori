@@ -1,7 +1,7 @@
 import { db, type Photo } from './db';
 
 const FORMAT = 'shiori-backup';
-const VERSION = 1;
+const VERSION = 2; // 2 adds the kanji table; version 1 files still import
 
 async function blobToBase64(blob: Blob): Promise<string> {
   const buf = new Uint8Array(await blob.arrayBuffer());
@@ -23,17 +23,19 @@ export interface BackupSummary {
   words: number;
   cards: number;
   photos: number;
+  kanji: number;
 }
 
 /** Everything the app stores, as JSON. Photos are optional because they make the file large. */
 export async function exportBackup(includePhotos: boolean): Promise<Blob> {
-  const [materials, pages, words, cards, reviews, highlights] = await Promise.all([
+  const [materials, pages, words, cards, reviews, highlights, kanji] = await Promise.all([
     db.materials.toArray(),
     db.pages.toArray(),
     db.words.toArray(),
     db.cards.toArray(),
     db.reviews.toArray(),
     db.highlights.toArray(),
+    db.kanji.toArray(),
   ]);
   let photos: { pageId: number; w: number; h: number; type: string; data: string }[] = [];
   if (includePhotos) {
@@ -52,6 +54,7 @@ export async function exportBackup(includePhotos: boolean): Promise<Blob> {
     cards,
     reviews,
     highlights,
+    kanji,
     photos,
   };
   return new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -71,8 +74,9 @@ export async function importBackup(text: string): Promise<BackupSummary> {
     h: p.h,
     blob: base64ToBlob(p.data, p.type),
   }));
-  await db.transaction('rw', [db.materials, db.pages, db.photos, db.words, db.cards, db.reviews, db.highlights], async () => {
-    await Promise.all([db.materials.clear(), db.pages.clear(), db.photos.clear(), db.words.clear(), db.cards.clear(), db.reviews.clear(), db.highlights.clear()]);
+  const tables = [db.materials, db.pages, db.photos, db.words, db.cards, db.reviews, db.highlights, db.kanji];
+  await db.transaction('rw', tables, async () => {
+    await Promise.all(tables.map((t) => t.clear()));
     await db.materials.bulkAdd(data.materials ?? []);
     await db.pages.bulkAdd(data.pages ?? []);
     await db.photos.bulkAdd(photos);
@@ -80,6 +84,7 @@ export async function importBackup(text: string): Promise<BackupSummary> {
     await db.cards.bulkAdd(data.cards ?? []);
     await db.reviews.bulkAdd(data.reviews ?? []);
     await db.highlights.bulkAdd(data.highlights ?? []);
+    await db.kanji.bulkAdd(data.kanji ?? []);
   });
   return {
     materials: data.materials?.length ?? 0,
@@ -87,5 +92,6 @@ export async function importBackup(text: string): Promise<BackupSummary> {
     words: data.words?.length ?? 0,
     cards: data.cards?.length ?? 0,
     photos: photos.length,
+    kanji: data.kanji?.length ?? 0,
   };
 }
